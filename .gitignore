@@ -1,0 +1,86 @@
+# MedClarify — code-only GitHub repository
+# Ignore everything at the project root unless explicitly allowed.
+/*
+!/.gitignore
+!/README.md
+!/backend/
+!/frontend/
+!/notebook/
+
+# Backend: Python source only, including nested source directories.
+/backend/**
+!/backend/**/
+!/backend/**/*.py
+
+# Frontend: HTML, CSS, JavaScript and lightweight visual assets.
+/frontend/**
+!/frontend/**/
+!/frontend/**/*.html
+!/frontend/**/*.css
+!/frontend/**/*.js
+!/frontend/**/*.mjs
+!/frontend/**/*.svg
+!/frontend/**/*.png
+!/frontend/**/*.jpg
+!/frontend/**/*.jpeg
+!/frontend/**/*.webp
+!/frontend/**/*.ico
+
+# Notebooks: source files only. Clear outputs before committing.
+/notebook/**
+!/notebook/**/
+!/notebook/**/*.ipynb
+!/notebook/**/*.py
+
+# Exclude generated files, local environments and private artifacts,
+# even when they appear inside an allowed source folder.
+**/__pycache__/
+**/.ipynb_checkpoints/
+**/.virtual_documents/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
+**/.venv/
+**/venv/
+**/.converter-env/
+**/node_modules/
+**/datasets/
+**/models/
+**/results/
+**/backups/
+**/reset_backups/
+**/cleanup_archive/
+**/uploads/
+**/logs/
+**/.env
+**/.env.*
+**/*.pyc
+**/*.pyo
+**/*.log
+**/*.tmp
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+**/*.gguf
+**/*.safetensors
+**/*.bin
+**/*.pt
+**/*.pth
+**/*.zip
+**/*.csv
+**/*.jsonl
+**/*.parquet
+**/*.pkl
+**/*.joblib
+**/*.pem
+**/*.key
+
+# Optional: recommended for a reproducible repository.
+# Uncomment these lines if you also want to publish dependencies
+# and the generated Python runtime modules (not models or data).
+# !/requirements.txt
+# !/backend/requirements.txt
+# !/research_demo/
+# /research_demo/**
+# !/research_demo/**/
+# !/research_demo/**/*.py
