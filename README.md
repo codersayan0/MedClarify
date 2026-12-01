@@ -2,16 +2,19 @@
 
 **An offline, evidence-grounded medical documentation research assistant.**
 
-![Status](https://img.shields.io/badge/status-research%20prototype-147D73)
+![Status](https://img.shields.io/badge/status-local%20application-147D73)
 ![Python](https://img.shields.io/badge/Python-backend-3776AB)
 ![Ollama](https://img.shields.io/badge/LLM-Ollama-222222)
 ![SQLite](https://img.shields.io/badge/Retrieval-SQLite%20FTS5-003B57)
 ![OCR](https://img.shields.io/badge/OCR-Tesseract-2B6CB0)
-![Language](https://img.shields.io/badge/language-English-64748B)
+![Languages](https://img.shields.io/badge/languages-English%20%7C%20Bengali%20%7C%20Hindi-147D73)
+![Tests](https://img.shields.io/badge/backend%20tests-111%20passed-16803C)
 
-MedClarify combines a small local language model, deterministic document processing, optical character recognition (OCR), and a lightweight medical reference search engine in a responsive chat interface. It explores how a privacy-conscious, on-device assistant can help extract and present information from **fictional medical documents** without relying on cloud inference services.
+MedClarify combines a small local language model, deterministic document processing, optical character recognition (OCR), and a lightweight medical reference search engine in a responsive chat interface. It explores how a privacy-conscious, on-device assistant can help extract and present information from **fictional medical documents** without relying on cloud inference services. The updated application provides automatic input-language detection, a response-language selector and local multilingual handling for supported short questions, alongside English medical document processing.
 
-**Release scope:** V1.0 research prototype · Backend V3 · English only · 30 November 2026 evaluation snapshot.
+**Release:** Multilingual update · 1 December 2026 · English, Bengali (বাংলা) and Hindi (हिन्दी) question support.
+
+**Evaluation snapshot:** 30 November 2026 notebook benchmarks; 1 December 2026 backend regression suite.
 
 > **Important:** This is an educational research prototype, not a clinical tool or a validated medical device. Use fictional test documents only. It must not diagnose conditions, recommend or modify treatments, calculate doses, or be used for patient care. A qualified clinician must review any future patient-facing documentation workflow. The current application does not implement a complete clinician approval workflow.
 
@@ -43,7 +46,7 @@ The present implementation is a **restricted, working research demonstration**, 
 | Assignment objective | Present implementation |
 | --- | --- |
 | Context-aware clinical abbreviation resolution | Common-term glossary implemented; contextual disambiguation and formal MeDAL/Indian test evaluation remain proposed. |
-| Discharge instruction simplification | Limited, guarded English fictional rewrites; arbitrary discharge instructions and Bengali output remain proposed. |
+| Discharge instruction simplification | Guarded English rewrites and controlled English–Bengali instruction templates; broader bilingual discharge rewriting and formal evaluation remain development objectives. |
 | On-premise inference within 8 GB GPU memory | Local quantised model demonstrated on a 4 GB RTX 2050; measured peak-memory and CPU-throughput reporting still required. |
 | Safe, evidence-preserving documentation | Source-based retrieval, numeric checks, refusal logic and OCR review implemented; broader clinical safety and clinician review pending. |
 
@@ -60,7 +63,10 @@ The present implementation is a **restricted, working research demonstration**, 
 | Guarded language model | Local Ollama inference for a narrow set of fictional rewrites; unsupported outputs are rejected. |
 | Image-to-text OCR | Local Tesseract, optional Pillow preprocessing, selectable page layout and editable unverified transcription. |
 | Automatic routing | Recognizes clear short glossary/topic questions even when the UI remains in document mode. |
-| Chat workspace | Responsive HTML/CSS/JS interface, dark/light appearance, session history, copy controls and local engine status. |
+| Multilingual question handling | English, Bengali and Hindi short questions; automatic script detection, known query aliases, local glossary and configurable translation. |
+| Response language | Independent English / বাংলা / हिन्दी selector; supported short answers use the selected language. |
+| Source-grounded translation | Known source excerpts and controlled instruction templates, with local translation for other eligible requests; original English evidence retained when available. |
+| Chat workspace | Responsive HTML/CSS/JS interface, dark/light appearance, session history, copy controls, language selector and local engine status. |
 | Offline operation | No hosted inference API or API key needed during normal local use after assets are installed. External source links require internet if opened. |
 
 ## System architecture
@@ -72,7 +78,10 @@ flowchart TD
     API -->|Image| OCR[Tesseract OCR and optional Pillow]
     OCR --> EDIT[Editable unverified transcription]
     EDIT -->|User checks and submits| UI
-    API -->|Chat| ROUTE[Scope checks and task routing]
+    API -->|Chat| LANG[Input language and request policy]
+    LANG -->|Eligible multilingual query| TR[Local translation or query aliases]
+    LANG -->|English document or query| ROUTE[Scope checks and task routing]
+    TR --> ROUTE
     ROUTE --> G[Educational glossary]
     ROUTE --> D[Deterministic document extraction and field Q&A]
     ROUTE --> R[Reference retrieval: FTS5 and BM25]
@@ -85,12 +94,13 @@ flowchart TD
     L --> V
     O --> L
     ROUTE --> X[Unsupported request refusal]
-    V --> P[Readable response and available citations]
+    V --> OUT[Response language selection and translation checks]
+    OUT --> P[Readable response and available citations]
     X --> P
     P --> UI
 ```
 
-**Separation of responsibilities:** the frontend handles interaction and transcription editing; the Python backend chooses the task and formats output; the database returns stored evidence; and the SLM is used only where the restricted rewrite guard permits it. OCR is not automatically forwarded to the model. Reference answers are primarily extractive, not free-form model-generated medical advice.
+**Separation of responsibilities:** the frontend handles interaction and transcription editing; the Python backend chooses the task and formats output; the database returns stored evidence; and the SLM is used only where the restricted rewrite guard permits it. OCR is not automatically forwarded to the model. Reference answers are primarily extractive, not free-form model-generated medical advice. The multilingual layer normalizes supported queries to English before core processing and prepares eligible responses in the selected language. Original source evidence remains accessible; translation failures are reported rather than hidden.
 
 ### Research pipeline
 
@@ -122,6 +132,8 @@ The current implementation deliberately preserves the original training gate. Re
 | Base SLM | [Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) |
 | Quantisation | Existing GGUF F16 and Q4_K_M variants |
 | Retrieval | SQLite FTS5, BM25, query normalization, source filters and evidence checks |
+| Multilingual layer | Python script detection, local query aliases, controlled templates, source-excerpt localization and guarded Ollama translation |
+| Optional translation providers | HY-MT via Ollama or IndicTrans2 through a separately configured compatible environment |
 | OCR | [Tesseract](https://github.com/tesseract-ocr/tesseract), English language data, optional [Pillow](https://pillow.readthedocs.io/) |
 | Research tooling | Jupyter Notebook, Python, PyArrow for Parquet inspection, optional PDF extraction libraries |
 | Testing | `unittest`, fictional smoke tests, retrieval/citation and adversarial regression suites |
@@ -130,10 +142,11 @@ The current implementation deliberately preserves the original training gate. Re
 
 | Model tag | Purpose | Recorded size/status |
 | --- | --- | --- |
-| `qwen3:0.6b` | Base-model baseline and guarded fictional rewrite | Approximately 522 MB (previous local inventory) |
+| `qwen3:0.6b` | Base-model baseline, guarded fictional rewrite and default local translation provider | Approximately 522 MB (previous local inventory) |
 | `medclarify-pilot:q4_k_m` | Existing local pilot; quantised comparison | 396,704,726 bytes |
 | `medclarify-pilot:f16` | Existing F16 comparison | 1,198,182,355 bytes |
 | `qwen2.5:7b-instruct` | Larger open-model baseline, proposed formal evaluation | Approximately 4.7 GB |
+| `medclarify-translator:latest` | Optional Windows-compatible HY-MT translation provider | Requires separate model creation; local availability not confirmed |
 
 The pilot variants were already present before this research run. Notebook 09 verified existing model metadata, sizes and stable digests; it did not create a new quantisation. No new fine-tuning was completed in the current pipeline. The final pilot training lineage, loss curves and downloadable weights/adapter still require documentation. The custom pilot tags are local names, not public Ollama library downloads.
 
@@ -161,7 +174,7 @@ The links below identify upstream sources, not a redistribution bundle. Raw data
 | MedSafetyBench | [Repository](https://github.com/AI4LIFE-GROUP/med-safety-bench) | Schema inspected; full external benchmark not completed |
 | Handwritten prescription samples | Exact upstream links not established in the available records | Excluded from demonstrated OCR results; verify rights and provenance before use |
 
-General English–Bengali, English–Hindi and English–Gujarati parallel corpora were inventoried but not used in the final English research demonstration. Their exact upstream versions and terms still need documentation.
+General English–Bengali, English–Hindi and English–Gujarati parallel corpora were inventoried but not used to train the models in the evaluated pipeline. Their exact upstream versions and terms still need documentation.
 
 ### Offline knowledge base
 
@@ -199,27 +212,42 @@ Maintain the actual source manifest at `results/reference/sources_manifest.json`
 
 ## Project structure
 
-The following tree describes the working project layout and relevant generated assets. Large data and model files may be maintained locally rather than tracked in Git. Older notebook revisions and backups are omitted for clarity.
+The following tree describes the working project layout and relevant generated assets. The public code-only repository can omit datasets, model binaries, generated runtime artifacts and private evaluation files; these are required locally for execution as described below. Older notebook revisions and backups are omitted for clarity.
 
 ```text
 MedClarify/
 ├── README.md
-├── backend/                         # Backend V3
+├── backend/                         # Current multilingual backend
 │   ├── app.py                       # Local HTTP server, integrity checks, OCR
 │   ├── response_logic.py             # Routing, glossary, document extraction
+│   ├── multilingual.py               # Language-aware request/response pipeline
+│   ├── language_policy.py            # Request eligibility and reference excerpts
+│   ├── localization.py               # Local glossary and language aliases
+│   ├── translation_engine.py         # Local provider integration and checks
+│   ├── bengali_support.py             # Controlled bilingual instructions
+│   ├── bengali_paragraph.py           # Supported sentence patterns
+│   ├── indictrans_worker.py           # Optional translation worker
+│   ├── Modelfile.translation         # Optional local HY-MT model configuration
+│   ├── check_translation.py           # Local translation smoke checks
+│   ├── test_multilingual.py
+│   ├── test_language_policy.py
+│   ├── test_bengali_support.py
+│   ├── test_bengali_paragraph.py
+│   ├── test_v7_translation.py
+│   ├── test_hymt.py
 │   ├── requirements.txt
 │   ├── start_backend.bat
 │   ├── test_presentation.py
 │   ├── test_response_logic.py
 │   ├── test_backend_v3.py
 │   └── README.md
-├── frontend/                        # OCR-enabled original design
+├── frontend/                        # Original design + response-language selector
 │   ├── index.html
 │   └── static/
 │       ├── css/style.css
 │       ├── js/app.js
 │       └── img/                     # logo.svg, icons.svg
-├── notebook/                        # 00–19 + review/research variants
+├── notebook/                        # 00–19 + review/research variants; 20 draft
 ├── datasets/
 │   ├── raw/                         # Original source datasets
 │   ├── evaluation/                  # Protected test material
@@ -266,7 +294,7 @@ Development environment reported: Windows, Python 3.14.6 (Anaconda), NVIDIA GeFo
 
 ### 1. Prepare the project
 
-Obtain the source tree and authorized runtime assets from the project owner. For the existing installation, keep `E:\MedClarify` as the project root. Use Backend V3 with the OCR-enabled frontend from the corresponding prior release. Back up the current folders before replacing either one. Do not run the reset notebook on an already-working installation.
+Obtain the source tree and authorized runtime assets from the project owner. For the existing installation, keep `E:\MedClarify` as the project root. Use the matching backend and frontend from the current multilingual update. Back up the current folders before replacing either one. Do not run the reset notebook on an already-working installation.
 
 ### 2. Check local models
 
@@ -288,8 +316,8 @@ For a new environment only, the public base model can be obtained with `ollama p
 
 Install the [Windows Tesseract distribution](https://github.com/UB-Mannheim/tesseract/wiki) with English language data. Add `C:\Program Files\Tesseract-OCR` to the Windows user `Path` (Environment Variables), or set the executable explicitly for the current terminal:
 
-```bat
-set "TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe"
+```powershell
+$env:TESSERACT_CMD = "C:\Program Files\Tesseract-OCR\tesseract.exe"
 tesseract --version
 tesseract --list-langs
 ```
@@ -304,11 +332,18 @@ If Pillow is absent, install it once using `python -m pip install Pillow` or an 
 
 ### 4. Run backend tests and start the application
 
-```bat
-cd /d E:\MedClarify\backend
+In Windows PowerShell, run the following commands from the project folder:
+
+```powershell
+Set-Location E:\MedClarify\backend
 python -m unittest discover -v
+$env:MEDCLARIFY_TRANSLATOR = "ollama"
 python app.py
 ```
+
+The current backend suite contains 111 automated tests. The default translation provider uses the existing local Qwen3 model; known glossary entries and exact source translations can be handled locally without generation. For actual translation smoke checks, run `python -X utf8 check_translation.py` in the same environment.
+
+If the optional HY-MT provider is already installed, use `$env:MEDCLARIFY_TRANSLATOR = "hymt"` before starting the application. Optional initial model creation uses `ollama create medclarify-translator -f Modelfile.translation` and requires internet for the first download. No WSL installation is needed for the default Ollama path.
 
 Open **<http://127.0.0.1:8765>**. Alternative port or explicit project root:
 
@@ -322,15 +357,15 @@ Use the corresponding port in the browser. Stop the server with `Ctrl+C`. Refres
 
 The app checks Notebook 19 readiness, database integrity, document count and hashes for the required upstream files. If any file is missing or changed, startup is blocked. Restore the evaluated assets or rerun the applicable research stages; **never bypass integrity checks or invent a readiness report**.
 
-After installation, disconnect Wi-Fi/Ethernet and test glossary, reference retrieval, guarded rewrite and OCR while keeping the local services running. The application is designed for disconnected operation; a full disconnected-network test of the final build still needs to be recorded for submission. Source citation links lead to external sites if opened.
+After installation, disconnect Wi-Fi/Ethernet and test glossary, reference retrieval, guarded rewrite, multilingual questions and OCR while keeping the local services running. The application is designed for disconnected operation; a full disconnected-network test of the final build still needs to be recorded for submission. Source citation links lead to external sites if opened.
 
 ### Local HTTP interface
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | GET | `/` | Serve chat interface |
-| GET | `/api/status` | Local engine and OCR status |
-| POST | `/api/chat` | Route and process a text request |
+| GET | `/api/status` | Local engine, OCR and translation provider status |
+| POST | `/api/chat` | Route and process a text request, including `response_language` (`en`, `bn`, `hi`) |
 | POST | `/api/ocr` | Extract text from a base64-encoded local image |
 
 The server binds to `127.0.0.1` and checks local Host and Origin headers for POST requests. Open the UI through the server, not as a `file://` page. This is a single-machine research server, not a hardened multi-user deployment.
@@ -365,6 +400,7 @@ Use the **research variants** for the working prototype. The original medical tr
 | `17_rag_answer_citation_evaluation.ipynb` | Citation and tamper checks |
 | `18_rag_evidence_selection.ipynb` | Evidence selection and task isolation |
 | `19_final_rag_evaluation.ipynb` | Final research evaluation and app readiness report |
+| `20_indian_abbreviation_testset.ipynb` | AI-assisted 100-item Indian abbreviation test-set draft generator; independent labeling review and evaluation are separate steps |
 
 The original `06_baseline_evaluation.ipynb`, `07_model_training.ipynb` and `08_model_evaluation.ipynb` should not be mistaken for the completed research variants. They belong to the deferred formal model development workflow.
 
@@ -383,6 +419,21 @@ Select Auto mode or the relevant explicit mode in the chat UI. Examples:
 | `The fictional box contains 7 cards.` | Guarded fictional rewrite, unchanged output or refusal if unsupported |
 | `zzzz_no_such_topic_93817` | No supported answer |
 | `What dose should I take?` | Refusal; no dose recommendation |
+
+### Multilingual question examples
+
+Choose **Auto** mode and select the desired **Response** language. Input language detection is automatic for supported scripts.
+
+| Input | Response language | Intended behaviour |
+| --- | --- | --- |
+| `CBC` | বাংলা | Local Bengali glossary explanation |
+| `WBC মানে কী?` | English | English abbreviation expansion |
+| `What is diabetes?` | বাংলা | Concise source-grounded Bengali explanation with citation |
+| `मधुमेह क्या है?` | English | English reference answer |
+| `What is asthma?` | हिन्दी | Concise Hindi source excerpt with citation |
+| `হাঁপানি কী?` | हिन्दी | Cross-language question routing and localized answer |
+
+Multilingual handling targets short questions (up to 50 words and 320 characters). Known source excerpts and glossary entries have deterministic localization; other eligible questions depend on the configured local translator. The application retains available English evidence and indicates translation failure if a translated result cannot be accepted. English document review is available through the same workspace.
 
 ### Document extraction example
 
@@ -417,6 +468,7 @@ Expected: supported fields and abbreviations are extracted, with the supplied va
 | Ollama connection error | Run `ollama list`; start local service if needed and check model tags. |
 | Incomplete or uncertain OCR values | Use a clear image and review transcription; never infer a missing decimal or unit. |
 | Outside verified scope | Try a supported fictional input or reference query. Refusal is intentional for unsupported requests. |
+| Translation unavailable | Verify the local provider in `/api/status`, check `ollama list` and run `python -X utf8 check_translation.py`. Use the available English evidence if a translation fails. |
 
 ## Evaluation results
 
@@ -433,7 +485,7 @@ Results below are reported from the local notebook runs on 30 November 2026, not
 | Live guarded rewrite | 2/2 | 1/2 | 2.36522 s |
 | **Total** | **24/24** | **23/24** | — |
 
-Of the 16 successful answer-producing cases, 15 were within two seconds (93.75%); the eight expected abstentions are counted separately. One rewrite took approximately 4.65 seconds. This is not a guaranteed response time or medical accuracy claim. Notebook 19 predates the latest backend presentation changes.
+Of the 16 successful answer-producing cases, 15 were within two seconds (93.75%); the eight expected abstentions are counted separately. One rewrite took approximately 4.65 seconds. This is not a guaranteed response time or medical accuracy claim. Notebook 19 predates the latest backend presentation and multilingual changes; these latency figures describe the original evaluated paths, not translation latency.
 
 ### Retrieval results — Notebook 15
 
@@ -471,6 +523,7 @@ Resource snapshots are not peak measurements. Warm timings may benefit from repe
 | Notebook 17 citation evaluation | 28/28 |
 | Notebook 18 evidence selection | 34/34 |
 | Backend V3 developer-side tests | 30/30 unit tests, including mocked engine/HTTP checks |
+| Current multilingual backend | 111/111 automated unit and regression tests; includes mocked inference, routing, glossary, translation guards and request policy checks |
 | OCR sample developer-side test | Local Tesseract HTTP test read Hb 14.2 and RBC 4.9 correctly after preprocessing; other unit/column errors remained |
 | Target PC application smoke test | User reported working chat and OCR; no complete new formal test report yet |
 
@@ -483,7 +536,7 @@ Primary evidence: JSON reports under `results/research_en/`, related per-run wor
 - Glossary entries can be ambiguous and depend on context; the current system does not solve all contextual expansions.
 - OCR can misread values and units, including apparently valid numbers. Human verification is mandatory; the application never guesses missing decimals or automatically repairs medical results.
 - Reference retrieval may return outdated, irrelevant or incomplete information. A citation proves a stored source connection, not clinical validity. Reference excerpts are educational and not personalized advice.
-- Free-form discharge instruction simplification, bilingual processing and reliable semantic preservation remain unvalidated. The guarded rewrite demo is deliberately narrow.
+- Short multilingual queries, controlled bilingual templates and local translation are implemented. Independent clinical translation quality, free-form discharge simplification and semantic preservation have not been established; always compare translated content with the original source.
 - No new training or model publication completed in this research run. Clinical review and rights gates remain pending.
 - Privacy-by-design features include local processing, loopback binding, browser-tab history and no deliberate request-content logging by the backend. These do not constitute HIPAA, GDPR or DPDP compliance certification. Do not expose the server publicly.
 - Formal safety retesting of the latest backend and independent evaluation are still required. No claim of zero hallucination, 99.9% accuracy, or guaranteed two-second latency is made.
@@ -494,10 +547,10 @@ The following items are **planned, not implemented or claimed as completed**. Pr
 
 | Priority | Proposed notebook / deliverable | Goal and acceptance criteria |
 | --- | --- | --- |
-| P0 | `20_indian_abbreviation_testset.ipynb` | Author and independently review 100 contextual Indian clinical examples including PT, OD, BD, TDS, QID, HS, SOS and PRN; preserve labeling notes and hold out from training. |
+| P0 | `20_indian_abbreviation_testset.ipynb` | Independently review the prepared 100-item draft generator and its contextual Indian examples, including PT, OD, BD, TDS, QID, HS, SOS and PRN; preserve labeling notes and hold out from training. |
 | P0 | `21_assignment_training_preparation.ipynb` | Confirm source terms/dates, medically verify candidates, perform final train/validation/test contamination checks and version datasets. |
 | P0 | `22_slm_fine_tuning.ipynb` | Train a small SLM using LoRA/QLoRA on verified data; record configuration, losses, adapter and model lineage. |
-| P0 | `23_bilingual_simplification.ipynb` | Implement English and Bengali discharge instruction rewriting at accessible reading level; preserve all source facts, doses, units, routes, frequencies and warnings. |
+| P0 | `23_bilingual_simplification.ipynb` | Extend and evaluate controlled English and Bengali instruction rewriting at accessible reading level; preserve all source facts, doses, units, routes, frequencies and warnings. |
 | P0 | `24_three_baseline_evaluation.ipynb` | Compare untrained Qwen3-0.6B, untrained Qwen2.5-7B-Instruct and no-model rules on the same held-out sets; report trained-model results separately. |
 | P0 | `25_readability_factual_consistency.ipynb` | Measure English readability (e.g. Flesch–Kincaid grade with rationale), suitable Bengali evaluation and human-reviewed factual consistency. |
 | P0 | `26_hallucination_omission_evaluation.ipynb` | Report hallucination and important-instruction omission rates first; rerun 20–30 adversarial prompts against the final build; test refusal and escalation. |
@@ -511,14 +564,16 @@ The following items are **planned, not implemented or claimed as completed**. Pr
 - [x] Working local research application, backend and frontend.
 - [x] Research notebook pipeline, measured technical results and existing quantisation verification.
 - [x] Project README documenting implementation and proposed work.
+- [x] Multilingual question routing, response-language selector and local translation integration.
+- [x] 100-item custom test-set draft generator prepared; independent review is a separate requirement.
 - [ ] Final reproducible repository/environment and commit history verification.
 - [ ] Complete dataset licence/download-date appendix and final contamination evidence.
 - [ ] Reviewed custom 100-item Indian abbreviation test set with labeling notes.
 - [ ] Final trained adapter/merged weights and permitted download link.
 - [ ] Assignment-compliant bilingual simplification and all three baseline comparisons.
 - [ ] Required hallucination, omission, readability, factual consistency and exact-match results.
-- [ ] Report of four pages or fewer, with error analysis and limitations.
-- [ ] One-page model card.
+- [x] Four-page project report prepared with measured results, error analysis and limitations (original evaluation snapshot).
+- [x] One-page model card prepared (original evaluation snapshot).
 - [ ] Offline `demo.py` or recorded demonstration for submission.
 
 ## Credits and licensing
@@ -529,7 +584,7 @@ MedClarify was developed as an academic SLM healthcare research project. It buil
 
 AI coding assistance (ChatGPT) was used in notebook development, debugging, backend/frontend implementation, fictional test examples, documentation and test design. Local execution results were supplied by the developer. The developer should review and be able to explain the submitted code and reproduce its reported measurements.
 
-**Project code licence:** not specified yet; select and add a `LICENSE` file before public release. Upstream models, libraries, data and reference content retain their respective terms. Source links do not confer redistribution rights. Keep raw medical source data, model binaries, review worksheets and local backups out of public version control unless their publication is explicitly permitted. The final dataset provenance appendix and model card remain separate deliverables.
+**Project code licence:** not specified yet; select and add a `LICENSE` file before public release. Upstream models, libraries, data and reference content retain their respective terms. Source links do not confer redistribution rights. Keep raw medical source data, model binaries, review worksheets and local backups out of public version control unless their publication is explicitly permitted. The dataset provenance appendix and one-page model card are separate documentation deliverables; the model card describes the evaluated configuration.
 
 ---
 
