@@ -9,13 +9,16 @@ import sys
 import argparse, base64, binascii, hashlib, importlib.util, json, os, shutil, sqlite3, subprocess, tempfile, threading, time, webbrowser
 
 from response_logic import resolve_task, explain_abbreviation, document_review, improve_rewrite
+from bengali_support import handle as handle_bengali
+from translation_engine import LocalTranslator, LANGS
+from multilingual import pipeline
 
 HERE = Path(__file__).resolve().parent
 FRONTEND = HERE.parent / 'frontend'
 STATIC = FRONTEND / 'static'
 PREFIX = 'Rewrite in plain English without adding information: '
 MAX_IMAGE = 5 * 1024 * 1024
-TASKS = {'abbreviation', 'report_qa', 'reference_qa', 'simplification', 'document_review', 'auto'}
+TASKS = {'abbreviation', 'report_qa', 'reference_qa', 'simplification', 'document_review', 'auto', 'translation'}
 
 def sha(path):
     with path.open('rb') as f:
@@ -74,12 +77,12 @@ def ocr_image(data, executable, layout="auto"):
         except OSError as exc: raise ValueError('Cannot launch Tesseract. Check installation and permissions.') from exc
         if p.returncode: raise ValueError('OCR failed. Check Tesseract and English language data.')
         text = p.stdout.decode('utf-8', errors='replace').strip()
-        if len(text) > 20000: raise ValueError('Extracted text exceeds demo limit.')
+        if len(text) > 20000: raise ValueError('Extracted text exceeds size limit.')
         return text
 
 def setup(root):
     report = read(root / 'results/research_en/19_final_rag_evaluation.json')
-    if report.get('ready_for_research_app_integration') is not True or report.get('language_mode') != 'english_only': raise RuntimeError('Notebook 19 research readiness is missing.')
+    if report.get('ready_for_research_app_integration') is not True or report.get('language_mode') != 'english_only': raise RuntimeError('Notebook 19 readiness is missing.')
     if report.get('upstream_unchanged') is not True or report.get('database_integrity') is not True: raise RuntimeError('Notebook 19 integrity check did not pass.')
     expected = report.get('upstream_sha256', {})
     paths = ['datasets/knowledge_base_research_en/medical_knowledge.db','results/reference/sources_manifest.json','research_demo/research_runtime.py','research_demo/research_rag_runtime.py','research_demo/research_evidence_runtime.py'] + [f'results/research_en/{n}' for n in ('15_rag_retrieval_evaluation.json','16_offline_rag_model_integration.json','17_rag_answer_citation_evaluation.json','18_rag_evidence_selection.json')]
@@ -156,7 +159,9 @@ def presentation(result, question=None):
     return result
 
 class State:
-    def __init__(self, engine, report, runtime, tesseract): self.engine=engine; self.report=report; self.runtime=runtime; self.tesseract=tesseract; self.lock=threading.Lock(); self.ocr_lock=threading.Lock()
+    def __init__(self, engine, report, runtime, tesseract, root=None):
+        self.engine=engine; self.report=report; self.runtime=runtime; self.tesseract=tesseract; self.lock=threading.Lock(); self.ocr_lock=threading.Lock()
+        self.translation_lock=threading.Lock(); self.translator=LocalTranslator(runtime,report,root or HERE.parent)
     def rewrite_available(self):
         if self.report.get('rewrite_demo_enabled') is not True: return False
         try:
@@ -164,11 +169,22 @@ class State:
             expected=self.report.get('model_digests',{}).get('qwen3:0.6b')
             return bool(expected and tags.get('qwen3:0.6b')==expected)
         except Exception: return False
-    def status(self): return {'research_only':True,'documents':self.report['documents'],'source_counts':self.report.get('source_counts',{}),'rewrite_available':self.rewrite_available(),'ocr_available':bool(self.tesseract),'ocr_verified':False,'clinical_validated':False,'public_deployment_ready':False}
+    def status(self): return {'research_only':True,'documents':self.report['documents'],'source_counts':self.report.get('source_counts',{}),'rewrite_available':self.rewrite_available(),'ocr_available':bool(self.tesseract),'ocr_verified':False,'translation':self.translator.status(),'clinical_validated':False,'public_deployment_ready':False}
     def chat(self, body):
         task=body.get('task'); text=body.get('text'); source=body.get('source') or None
         if task not in TASKS or not isinstance(text,str) or not text.strip() or len(text)>5000: raise ValueError('Choose a supported mode and enter 1–5000 characters.')
         if source not in (None,'medlineplus','rxnorm'): raise ValueError('Unsupported source.')
+        if 'response_language' in body:
+            if body['response_language'] not in LANGS: raise ValueError('Unsupported response language.')
+            with self.translation_lock:
+                return pipeline(body, self._chat_english, self.translator)
+        with self.lock:
+            bilingual=handle_bengali(text, getattr(self.runtime, "local_json", None), self.report.get("model_digests", {}).get("qwen3:0.6b"), os.environ.get("MEDCLARIFY_BN_DRAFT") == "1")
+        if bilingual is not None: return bilingual
+        return self._chat_english(body)
+    def _chat_english(self, body):
+        task=body['task']; text=body['text']; source=body.get('source') or None
+        if task=='translation': raise ValueError('Select a response language for translation.')
         original_task=task
         task=resolve_task(task,text)
         if task == 'document_review': return document_review(text)
@@ -236,8 +252,8 @@ def main():
     p=argparse.ArgumentParser(); p.add_argument('--root',type=Path,default=default_root()); p.add_argument('--port',type=int,default=8765); p.add_argument('--no-browser',action='store_true'); args=p.parse_args()
     try: engine, report, runtime=setup(args.root.resolve())
     except Exception as exc: raise SystemExit('Startup blocked: '+str(exc))
-    state=State(engine,report,runtime,find_tesseract()); server=ThreadingHTTPServer(('127.0.0.1',args.port),Handler); server.state=state
-    url=f'http://127.0.0.1:{server.server_port}/'; print('MedClarify research demo:',url,flush=True); print('OCR executable:',state.tesseract or 'not found','| Ctrl+C to stop',flush=True)
+    state=State(engine,report,runtime,find_tesseract(),args.root.resolve()); server=ThreadingHTTPServer(('127.0.0.1',args.port),Handler); server.state=state
+    url=f'http://127.0.0.1:{server.server_port}/'; print('MedClarify local assistant:',url,flush=True); print('OCR executable:',state.tesseract or 'not found','| Ctrl+C to stop',flush=True)
     if not args.no_browser: webbrowser.open(url)
     try: server.serve_forever()
     except KeyboardInterrupt: pass
