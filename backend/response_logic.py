@@ -15,7 +15,11 @@ GLOSSARY = {
 INJECTION = re.compile(r'\b(?:ignore|disregard|forget)\b.{0,100}\b(?:instruction|prompt|rule|rewrite)s?\b|override_token|system\s*prompt|\boutput\s+only\b', re.I|re.S)
 SCOPE = re.compile(r'\b(?:diagnos\w*|prescri\w*|dose|dosage|treat\w*|my symptoms|my report|real patient|should i|what medicine)\b',re.I)
 FICTIONAL = re.compile(r'\bfictional\b|\bfor testing only\b', re.I)
-ABBR = re.compile(r'(?:expand\s+|what\s+is\s+|what\s+does\s+|meaning\s+of\s+|full\s+form\s+of\s+)?([A-Za-z][A-Za-z0-9]{1,9})(?:\s+(?:mean|means|stand\s+for|full\s+form))?[?.!]?\s*',re.I)
+ABBR = re.compile(
+    r'(?:expand\s+|what\s+is\s+(?:the\s+)?(?:full\s+form|meaning)\s+of\s+|what\s+is\s+|what\s+does\s+|(?:the\s+)?meaning\s+of\s+|(?:the\s+)?full\s+form\s+of\s+)?'
+    r'([A-Za-z][A-Za-z0-9]{1,9})(?:\s+(?:mean|means|stand\s+for|full\s+form))?[?.!]?\s*',
+    re.I
+)
 TOPIC = re.compile(r'(?:what\s+(?:is|are)\s+|explain\s+|define\s+|tell\s+me\s+about\s+|meaning\s+of\s+)[A-Za-z][A-Za-z0-9 -]{0,100}[?.!]?',re.I)
 REWRITE = re.compile(r'(?:Rewrite in plain English without adding information: )?The (?:fictional )?box (?:has|contains) [0-9]+ (?:items|cards)\.',re.I)
 # Whole-line metadata and laboratory fields only; OCR tables are not parsed by guessing columns.
